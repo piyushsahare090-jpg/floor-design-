@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DISHAA - 3D Indoor Guide</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="indoor-viewer.css">
+    <!-- Import map for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+        <div class="loader-content">
+            <div class="spinner"></div>
+            <h2 id="loader-title">Loading 3D Floor Plan...</h2>
+            <div class="progress-bar-container">
+                <div id="progress-bar"></div>
+            </div>
+            <p id="progress-text">0%</p>
+        </div>
+    </div>
+
+    <!-- Under Construction / Floor Not Built Modal -->
+    <div id="floor-modal" class="custom-modal" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-icon">🚧</div>
+            <h3 id="modal-title">Floor Not Built Yet</h3>
+            <p id="modal-message">The 3D floor map for this level is currently under construction. Please select 1st Floor or 4th Floor to navigate.</p>
+            <button id="modal-close-btn" class="modal-btn">Understood</button>
+        </div>
+    </div>
+
+    <!-- Top Header with Leftmost Sidebar Toggle & Visible Logo -->
+    <header class="top-header">
+        <div class="header-left">
+            <button id="sidebar-toggle-btn" class="icon-btn sidebar-toggle-btn" title="Toggle Navigation Panel">☰</button>
+            <div class="logo-wrapper-left">
+                <img src="dishaa2.jpg" alt="DISHAA Logo" class="header-logo-left">
+            </div>
+            <div class="brand-info">
+                <h1>DISHAA</h1>
+                <span id="header-floor-indicator" class="sub-brand">1st Floor • GHRCEM</span>
+            </div>
+        </div>
+        
+        <!-- Global Search Bar in Header Center -->
+        <div class="header-center">
+            <div class="header-search-container">
+                <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="global-search-input" placeholder="Search room... (e.g. 101, 401, Physics Lab, Seminar)">
+                    <button id="global-search-clear" class="clear-btn" style="display: none;">✕</button>
+                </div>
+                <ul id="global-search-results" class="search-results-list"></ul>
+            </div>
+        </div>
+
+        <div class="header-right">
+            <!-- Floor Selector Dropdown -->
+            <div class="floor-badge-switcher">
+                <button id="header-floor-btn" class="floor-badge" title="Click to Switch Floor">
+                    <span id="active-floor-badge-text">1st Floor</span>
+                    <span class="badge-arrow">▾</span>
+                </button>
+                <div id="header-floor-menu" class="floor-dropdown-menu">
+                    <a href="#" data-floor="1" class="active">1st Floor</a>
+                    <a href="#" data-floor="2">2nd Floor</a>
+                    <a href="#" data-floor="3">3rd Floor</a>
+                    <a href="#" data-floor="4">4th Floor</a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- Collapsible Left Sidebar Panel -->
+        <aside class="sidebar" id="sidebar">
+            <!-- Navigate Section -->
+            <section class="sidebar-section">
+                <div class="section-header" onclick="toggleSection('navigate-content')">
+                    <h3>NAVIGATE</h3>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div id="navigate-content" class="section-content">
+                    <div class="route-inputs">
+                        <div class="input-group">
+                            <span class="pin start-pin">📍</span>
+                            <select id="start-select" class="searchable-select">
+                                <option value="">Select Start Location</option>
+                            </select>
+                        </div>
+                        <button class="swap-btn" id="swap-btn" title="Swap Locations">↕</button>
+                        <div class="input-group">
+                            <span class="pin dest-pin">📍</span>
+                            <select id="dest-select" class="searchable-select">
+                                <option value="">Select Destination</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="action-buttons">
+                        <button id="find-route-btn" class="primary-btn">Find Route</button>
+                        <button id="clear-route-btn" class="secondary-btn" title="Clear">✕</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Turn-by-Turn Section (Hidden by default) -->
+            <section class="sidebar-section" id="tbt-section" style="display: none;">
+                <div class="section-header" onclick="toggleSection('tbt-content')">
+                    <h3>TURN-BY-TURN</h3>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div id="tbt-content" class="section-content">
+                    <div id="distance-badge" class="distance-badge">~ 0.0 m walk</div>
+                    <div id="tbt-list" class="tbt-list">
+                        <!-- Instructions inserted dynamically -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Filter Section -->
+            <section class="sidebar-section">
+                <div class="section-header" onclick="toggleSection('filter-content')">
+                    <h3>FILTER ROOMS</h3>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div id="filter-content" class="section-content">
+                    <div class="filter-grid">
+                        <button class="filter-btn active" data-filter="all">All</button>
+                        <button class="filter-btn" data-filter="class">Classes</button>
+                        <button class="filter-btn" data-filter="lab">Labs</button>
+                        <button class="filter-btn" data-filter="dept">Depts</button>
+                        <button class="filter-btn" data-filter="staff">Staff</button>
+                        <button class="filter-btn" data-filter="seminar">Seminar</button>
+                        <button class="filter-btn" data-filter="special">Special</button>
+                        <button class="filter-btn" data-filter="utility">Utility</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Legend Section -->
+            <section class="sidebar-section">
+                <div class="section-header" onclick="toggleSection('legend-content')">
+                    <h3>LEGEND</h3>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div id="legend-content" class="section-content">
+                    <div class="legend-grid">
+                        <div class="legend-item"><span class="legend-dot dot-class"></span><span>Classroom</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-lab"></span><span>Lab</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-dept"></span><span>Department</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-staff"></span><span>Staff</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-seminar"></span><span>Seminar</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-special"></span><span>Special</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-lift"></span><span>Lift</span></div>
+                        <div class="legend-item"><span class="legend-dot dot-utility"></span><span>Utility</span></div>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <main class="viewport-container">
+            <!-- Canvas for 3D render -->
+            <div id="canvas-container"></div>
+
+            <!-- Enhanced Click Room Popup Card -->
+            <div id="room-popup" class="room-popup" style="display: none;">
+                <div class="popup-header">
+                    <div class="popup-title-wrap">
+                        <span id="popup-room-badge" class="popup-badge">ROOM</span>
+                        <h4 id="popup-room-name">Room 101</h4>
+                    </div>
+                    <button id="popup-close" class="popup-close-btn" title="Close and Reset Map">✕</button>
+                </div>
+                <p id="popup-room-desc" class="popup-desc">Room Description</p>
+                <div class="popup-meta">
+                    <span id="popup-room-floor" class="meta-item">📍 Block A, 1st Floor</span>
+                </div>
+                <div class="popup-actions">
+                    <button id="popup-set-start" class="popup-btn start">Set as Start</button>
+                    <button id="popup-set-dest" class="popup-btn dest">Set as Destination</button>
+                </div>
+            </div>
+
+            <!-- Floating Controls -->
+            <div class="floating-controls">
+                <div class="floor-switcher-container">
+                    <button id="floor-switcher-btn" class="control-btn" title="Switch Floor">
+                        <span id="float-floor-indicator">1F</span>
+                    </button>
+                    <div id="floor-switcher-dropdown" class="floor-dropdown-menu">
+                        <a href="#" data-floor="1" class="active">1st Floor</a>
+                        <a href="#" data-floor="2">2nd Floor</a>
+                        <a href="#" data-floor="3">3rd Floor</a>
+                        <a href="#" data-floor="4">4th Floor</a>
+                    </div>
+                </div>
+                <button id="reset-view-btn" class="control-btn" title="Reset View">⊙</button>
+                <button id="zoom-in-btn" class="control-btn" title="Zoom In">+</button>
+                <button id="zoom-out-btn" class="control-btn" title="Zoom Out">−</button>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="indoor-viewer.js"></script>
+    <script>
+        function toggleSection(id) {
+            const el = document.getElementById(id);
+            const icon = el.previousElementSibling.querySelector('.toggle-icon');
+            if (el.style.display === 'none') {
+                el.style.display = 'block';
+                icon.style.transform = 'rotate(0deg)';
+            } else {
+                el.style.display = 'none';
+                icon.style.transform = 'rotate(-90deg)';
+            }
+        }
+    </script>
+</body>
+</html>
